@@ -21,7 +21,8 @@ import html
 
 # --- CONFIGURACIÓN DE DATOS POR DEFECTO ---
 # LINK_OFICIAL_ENCUESTA = "https://docs.google.com/spreadsheets/d/1xiz_2A3bWK5vAd6MkCIC0dIXfiMcYqs3UpCQvRtZ1Mg/edit?usp=sharing" # JIP: 2025B
-LINK_OFICIAL_ENCUESTA = "https://docs.google.com/spreadsheets/d/14wzNg71_McoDbpw-yVrYBXQlB9NMuH1W_ATytBw4cJI/edit?usp=sharing" # JIP: 2026A
+# LINK_OFICIAL_ENCUESTA = "https://docs.google.com/spreadsheets/d/14wzNg71_McoDbpw-yVrYBXQlB9NMuH1W_ATytBw4cJI/edit?usp=sharing" # JIP: 2026A
+LINK_OFICIAL_ENCUESTA = "https://docs.google.com/spreadsheets/d/1Qoo9t1qcXXQoyJ61G_-w04p4xk0RLaf0WMG17m_s464/edit?usp=sharing"  # JIP: 2026B
 MOSTRAR_FILTRO_DOCENTES = False 
 
 # --- CONFIGURACIÓN DE LA PÁGINA ---
