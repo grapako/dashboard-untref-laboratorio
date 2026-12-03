@@ -25,6 +25,15 @@ import html
 LINK_OFICIAL_ENCUESTA = "https://docs.google.com/spreadsheets/d/1Qoo9t1qcXXQoyJ61G_-w04p4xk0RLaf0WMG17m_s464/edit?usp=sharing"  # JIP: 2026B
 MOSTRAR_FILTRO_DOCENTES = False 
 
+# JIP: Seguimiento de visitas
+if "visita_registrada" not in st.session_state:
+    st.session_state.visita_registrada = True
+    st.markdown(
+        '<img src="https://grapako.goatcounter.com/count?p=/streamlit-dashboard&t=Dashboard+Streamlit" '
+        'width="1" height="1" style="opacity:0; position:absolute;" alt="">',
+        unsafe_allow_html=True,
+    )
+    
 # --- CONFIGURACIÓN DE LA PÁGINA ---
 st.set_page_config(
     page_title="Resultados de la Encuesta del Laboratorio de Física",
