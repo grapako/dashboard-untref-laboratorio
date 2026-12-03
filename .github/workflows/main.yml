@@ -3,8 +3,7 @@ name: Sync to Hugging Face Hub
 on:
   push:
     branches: [main]  # O 'master', revisa cómo se llama tu rama principal
-
-  # Permite ejecutarlo manualmente desde la pestaña Actions
+  # Permite ejecutarlo manualmente desde la pestana Actions
   workflow_dispatch:
 
 jobs:
@@ -15,6 +14,14 @@ jobs:
         with:
           fetch-depth: 0
           lfs: true # Activa esto si usas archivos grandes (modelos .pkl, .h5)
+      - name: Preparar README con metadata para Hugging Face
+        run: |
+          cat .github/README_HF_FRONTMATTER.md README.md > README.hf.md
+          mv README.hf.md README.md
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add README.md
+          git commit -m "Prepare Hugging Face Space README"
       - name: Push to hub
         env:
           HF_TOKEN: ${{ secrets.HF_TOKEN }}
