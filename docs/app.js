@@ -53,7 +53,7 @@ const SCALE_REFERENCES = {
 const OFFICIAL_TEACHERS = [
   "Chaparro, Fabiana", "Dragone, Esteban", "Leone, Emiliano", "Merlo, Rafael",
   "Orozco Gil, Stefanía", "Oviedo, Carla", "Peralta, Juan Ignacio",
-  "Romeo, Martín", "Vieytes, Mariela", "Villalba, Martín"
+  "Romeo, Martín", "Vieytes, Mariela", "Villalba, Martín", "Tellería, Adrián"
 ];
 const TEACHER_NORMALIZATION = {
   "Esteban Dragone": "Dragone, Esteban", "Rafael Merlo": "Merlo, Rafael",
@@ -62,7 +62,8 @@ const TEACHER_NORMALIZATION = {
   "Orozco Gil, Estefanía": "Orozco Gil, Stefanía", "Juan Ignacio Peralta": "Peralta, Juan Ignacio",
   "Mariela Vieytes": "Vieytes, Mariela", "Martín Villalba": "Villalba, Martín",
   "Emiliano Leone": "Leone, Emiliano", "Emiliano Chaparro": "Chaparro, Fabiana",
-  "Fabiana Chaparro": "Chaparro, Fabiana", "Martín Romeo": "Romeo, Martín"
+  "Fabiana Chaparro": "Chaparro, Fabiana", "Martín Romeo": "Romeo, Martín", 
+  "Adrián Tellería":"Tellería, Adrián"
 };
 
 const STOP_WORDS = new Set([

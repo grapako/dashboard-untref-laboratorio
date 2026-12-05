@@ -2,7 +2,7 @@
 Dashboard de Análisis de Encuestas - Laboratorio de Física
 ---------------------------------------------------------
 Autores: J. I. Peralta & 🤖 LLMs
-Última edición: 13/08/2026
+Última edición: 03/12/2026
 
 Descripción:
 Aplicación web interactiva desarrollada con Streamlit para el análisis de encuestas
@@ -82,7 +82,7 @@ def reset_filters():
 DOCENTES_OFICIALES = [
     "Chaparro, Fabiana", "Dragone, Esteban", "Leone, Emiliano", "Merlo, Rafael", 
     "Orozco Gil, Stefanía", "Oviedo, Carla", "Peralta, Juan Ignacio", 
-    "Romeo, Martín", "Vieytes, Mariela", "Villalba, Martín"
+    "Romeo, Martín", "Vieytes, Mariela", "Villalba, Martín", "Tellería, Adrián"
 ]
 
 NORMALIZACION_DOCENTES = {
@@ -93,7 +93,7 @@ NORMALIZACION_DOCENTES = {
     "Mariela Vieytes": "Vieytes, Mariela", "Martín Villalba": "Villalba, Martín",
     "Emiliano Leone": "Leone, Emiliano", "Emiliano Chaparro": "Chaparro, Fabiana",
     "Fabiana Chaparro": "Chaparro, Fabiana", "Martín Romeo": "Romeo, Martín",
-    "Stefanía Orozco": "Orozco Gil, Stefanía"
+    "Stefanía Orozco": "Orozco Gil, Stefanía", "Adrián Tellería":"Tellería, Adrián"
 }
 
 # Mapa de preguntas (Base para buscar columnas conocidas)
