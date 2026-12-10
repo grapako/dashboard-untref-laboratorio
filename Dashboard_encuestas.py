@@ -30,7 +30,8 @@ MOSTRAR_FILTRO_DOCENTES = False
 st.set_page_config(
     page_title="Resultados de la Encuesta del Laboratorio de Física",
     page_icon="📊",
-    layout="wide"
+    layout="wide",
+    initial_sidebar_state="auto"
 )
 
 # --- INICIO DEL PARCHE CSS (VERSIÓN CAMUFLADA) ---
@@ -51,6 +52,113 @@ st.markdown("""
         /* 3. (Opcional) Reduce el margen superior para que el título suba un poco */
         .block-container {
             padding-top: 2rem; 
+        }
+
+        .mobile-sidebar-hint {
+            display: none;
+        }
+
+        @media (max-width: 900px) {
+            .mobile-sidebar-hint {
+                display: block;
+                margin: 2px 0 12px;
+                color: #87919d;
+                font-size: 0.76rem;
+                line-height: 1.35;
+            }
+
+            .mobile-sidebar-hint-icon {
+                margin-right: 4px;
+                font-size: 0.85rem;
+                font-weight: 700;
+            }
+        }
+
+        .survey-comments {
+            width: 100%;
+        }
+
+        .survey-comment-head,
+        .survey-response-grid {
+            display: grid;
+            gap: 16px;
+        }
+
+        .survey-comment-head {
+            padding: 0 12px 10px;
+        }
+
+        .survey-question-desktop,
+        .survey-question-mobile {
+            color: #006d77;
+            font-weight: 700;
+            overflow-wrap: anywhere;
+        }
+
+        .survey-response {
+            padding: 10px 12px 14px;
+            border-bottom: 1px solid #e6e9ec;
+        }
+
+        .survey-response-index {
+            margin-bottom: 4px;
+            text-align: center;
+            color: #667085;
+            font-size: .8rem;
+            font-weight: 700;
+        }
+
+        .survey-response-meta {
+            margin-bottom: 8px;
+            color: #667085;
+            font-size: .85rem;
+        }
+
+        .survey-response-cell {
+            min-width: 0;
+            overflow-wrap: anywhere;
+        }
+
+        .survey-comment-list {
+            max-height: 600px;
+            overflow-y: auto;
+        }
+
+        .survey-question-mobile {
+            display: none;
+            margin-bottom: 5px;
+        }
+
+        @media (max-width: 768px) {
+            .survey-comment-head {
+                display: none;
+            }
+
+            .survey-response {
+                margin-bottom: 12px;
+                padding: 12px;
+                border: 1px solid #d9dee5;
+                border-radius: 12px;
+            }
+
+            .survey-response-grid {
+                grid-template-columns: minmax(0, 1fr) !important;
+                gap: 12px;
+            }
+
+            .survey-comment-list {
+                max-height: none;
+                overflow: visible;
+            }
+
+            .survey-question-mobile {
+                display: block;
+            }
+
+            .survey-response-cell + .survey-response-cell {
+                padding-top: 10px;
+                border-top: 1px solid #eef0f3;
+            }
         }
     </style>
 """, unsafe_allow_html=True)
@@ -116,6 +224,99 @@ PREGUNTA_MAP = {
 REVERSE_MAP = {v: k for k, v in PREGUNTA_MAP.items()}
 
 
+def normalizar_encabezado_pregunta(texto):
+    texto = unicodedata.normalize('NFKD', str(texto)).casefold()
+    texto = ''.join(caracter for caracter in texto if not unicodedata.combining(caracter))
+    return re.sub(r'[^a-z0-9]+', ' ', texto).strip()
+
+
+PREGUNTA_MAP_NORMALIZADO = {
+    normalizar_encabezado_pregunta(pregunta): columna
+    for pregunta, columna in PREGUNTA_MAP.items()
+}
+
+
+def etiqueta_pregunta_abierta(columna):
+    if columna in REVERSE_MAP:
+        return REVERSE_MAP[columna]
+    if columna.startswith('Opinion_'):
+        return columna[len('Opinion_'):].replace('_', ' ')
+    return columna
+
+
+def mostrar_respuestas(df_comments, display_text_cols, total_comentarios):
+    preguntas = [
+        (columna, html.escape(etiqueta_pregunta_abierta(columna)))
+        for columna in display_text_cols
+    ]
+    encabezado = ''.join(
+        f'<div class="survey-question-desktop">{pregunta}</div>'
+        for _, pregunta in preguntas
+    )
+    columnas_css = f'grid-template-columns: repeat({len(preguntas)}, minmax(0, 1fr));'
+
+    respuestas = []
+    for numero_respuesta, (_, row) in enumerate(df_comments.iterrows(), start=1):
+        carrera = row.get('Carrera', '')
+        laboratorio = row.get('Laboratorio', '')
+        carrera = str(carrera) if pd.notna(carrera) else ''
+        laboratorio = str(laboratorio) if pd.notna(laboratorio) else ''
+        metadatos = ' · '.join(
+            dato for dato in (html.escape(carrera), html.escape(laboratorio)) if dato
+        )
+        celdas = []
+
+        for columna, pregunta in preguntas:
+            valor = row.get(columna)
+            if pd.notna(valor) and len(str(valor).strip()) > 1:
+                respuesta = f'“{html.escape(str(valor).strip())}”'
+            else:
+                respuesta = '<span class="survey-no-answer">[No responde.]</span>'
+
+            celdas.append(
+                '<div class="survey-response-cell">'
+                f'<div class="survey-question-mobile">{pregunta}</div>'
+                f'<div class="survey-answer">{respuesta}</div>'
+                '</div>'
+            )
+
+        respuestas.append(
+            '<div class="survey-response">'
+            f'<div class="survey-response-index">Respuesta {numero_respuesta} de {total_comentarios}</div>'
+            f'<div class="survey-response-meta">👤 {metadatos}</div>'
+            f'<div class="survey-response-grid" style="{columnas_css}">{"".join(celdas)}</div>'
+            '</div>'
+        )
+
+    st.markdown(
+        '<div class="survey-comments">'
+        f'<div class="survey-comment-head" style="{columnas_css}">{encabezado}</div>'
+        f'<div class="survey-comment-list">{"".join(respuestas)}</div>'
+        '</div>',
+        unsafe_allow_html=True,
+    )
+
+
+def inferir_periodo_encuesta(fechas):
+    fechas_validas = pd.to_datetime(pd.Series(fechas), errors='coerce', dayfirst=True).dropna()
+    if fechas_validas.empty:
+        return ''
+
+    cantidades = Counter()
+    fechas_recientes = {}
+    for fecha in fechas_validas:
+        periodo = (int(fecha.year), 1 if fecha.month <= 6 else 2)
+        cantidades[periodo] += 1
+        fechas_recientes[periodo] = max(fechas_recientes.get(periodo, fecha), fecha)
+
+    anio, cuatrimestre = max(
+        cantidades,
+        key=lambda periodo: (cantidades[periodo], fechas_recientes[periodo], periodo),
+    )
+    ordinal = '1er' if cuatrimestre == 1 else '2do'
+    return f'{ordinal} cuatrimestre de {anio}'
+
+
 EXPLICACIONES_CARRERA = {
     'Calif_Guias': 
         "Indica si las guías permiten la autonomía del estudiante o si representan una dificultad que requiere gran intervención docente para interpretar la consigna.",
@@ -164,6 +365,8 @@ def load_data(file_or_url, is_url=False):
         else:
             if file_or_url.name.endswith('.csv'): df = pd.read_csv(file_or_url)
             else: df = pd.read_excel(file_or_url)
+
+        df_source = df.copy(deep=True)
         
         # 1. Fusión Robusta de Carreras y Detección de Materia (Física I vs Física II)
         
@@ -204,8 +407,18 @@ def load_data(file_or_url, is_url=False):
         if cols_to_drop:
             df.drop(columns=cols_to_drop, inplace=True)
 
-        # 2. Renombrado Seguro
-        df.rename(columns={k: v for k, v in PREGUNTA_MAP.items() if k in df.columns}, inplace=True)
+        # 2. Renombrado seguro: tolerar cambios de mayúsculas, acentos,
+        # puntuación y espacios en los encabezados sin alterar el texto visible.
+        renombres_preguntas = {}
+        for columna in df.columns:
+            columna_canonica = PREGUNTA_MAP.get(columna)
+            if columna_canonica is None:
+                columna_canonica = PREGUNTA_MAP_NORMALIZADO.get(
+                    normalizar_encabezado_pregunta(columna)
+                )
+            if columna_canonica is not None:
+                renombres_preguntas[columna] = columna_canonica
+        df.rename(columns=renombres_preguntas, inplace=True)
         
         # 3. Limpieza de Metadata
         if 'Timestamp' in df.columns: 
@@ -219,11 +432,11 @@ def load_data(file_or_url, is_url=False):
         if 'Laboratorio' in df.columns:
             df['Laboratorio'] = df['Laboratorio'].str.replace('Laboratorio de ', '', regex=False).str.strip()
 
-        return df
+        return df, df_source
     except Exception as e:
-        if is_url and not file_or_url: return None
+        if is_url and not file_or_url: return None, None
         st.error(f"Error al cargar datos: {e}")
-        return None
+        return None, None
 
 
 def identify_columns(df):
@@ -462,23 +675,34 @@ st.markdown("""
 """, unsafe_allow_html=True)
 
 st.title("📊 Resultados de la Encuesta del Laboratorio de Física")
+subtitulo_periodo = st.empty()
+st.markdown(
+    '<div class="mobile-sidebar-hint" role="note"><span class="mobile-sidebar-hint-icon" aria-hidden="true">↖</span><span>Fuentes y filtros se abren desde la flecha superior izquierda.</span></div>',
+    unsafe_allow_html=True,
+)
 
 opciones_fuente = ["📊 Datos Oficiales (Cargados)", "🔗 Pegar Link de Google Sheet", "📂 Subir Archivo (.xlsx / .csv)"]
-src = st.radio("Fuente de Datos:", opciones_fuente, horizontal=True, index=0)
+st.sidebar.header("Fuente de datos")
+src = st.sidebar.radio("Fuente de Datos:", opciones_fuente, index=0)
 
-df = None
+df = df_source = None
 
 if src == "📊 Datos Oficiales (Cargados)":
     if LINK_OFICIAL_ENCUESTA:
-        df = load_data(LINK_OFICIAL_ENCUESTA, is_url=True)
+        df, df_source = load_data(LINK_OFICIAL_ENCUESTA, is_url=True)
     else:
         st.warning("⚠️ No se ha configurado el link oficial.")
 elif src == "📂 Subir Archivo (.xlsx / .csv)":
-    up = st.file_uploader("Archivo", type=['csv', 'xlsx'])
-    if up: df = load_data(up, False)
+    up = st.sidebar.file_uploader("Archivo", type=['csv', 'xlsx'])
+    if up: df, df_source = load_data(up, False)
 else:
-    url = st.text_input("Link Público:")
-    if url: df = load_data(url, True)
+    url = st.sidebar.text_input("Link Público:")
+    if url: df, df_source = load_data(url, True)
+
+if df is not None and 'Timestamp' in df.columns:
+    periodo_encuesta = inferir_periodo_encuesta(df['Timestamp'])
+    if periodo_encuesta:
+        subtitulo_periodo.caption(periodo_encuesta)
 
 if df is not None:
     # 1. Identificar columnas dinámicamente
@@ -493,6 +717,7 @@ if df is not None:
         df['Docentes_List'] = df['Docentes'].apply(lambda x: extract_teachers_from_row(x, DOCENTES_OFICIALES, NORMALIZACION_DOCENTES))
 
     # --- FILTROS ---
+    st.sidebar.markdown("---")
     st.sidebar.header("Filtros")
     if st.sidebar.button("🔄 Borrar Filtros", on_click=reset_filters, type="primary"): st.rerun()
 
@@ -732,7 +957,7 @@ if df is not None:
     
     st.divider()
 
-    # Opiniones en 3 Columnas Dinámicas
+    # Opiniones en columnas alineadas para escritorio y tarjetas para móvil
     st.markdown("#### Opiniones")
     
     # Identificar columnas de texto que NO son palabras clave
@@ -759,44 +984,17 @@ if df is not None:
                 df_comments = df_comments.sort_values('largo_total', ascending=False)
 
             # 3. Límite (aplicado SIEMPRE después de ordenar)
+            total_comentarios = len(df_comments)
             if limit_mode != "Todos": 
                 df_comments = df_comments.head(int(limit_mode))
             
-            # --- DISEÑO TABLA COMPACTA ---
+            st.caption("Desplácese verticalmente para recorrer las respuestas.")
 
-            cols_header = st.columns(len(display_text_cols))
-            
-            for i, col_name in enumerate(display_text_cols):
-                if col_name in REVERSE_MAP:
-                    header = REVERSE_MAP[col_name]  # pregunta completa, sin tocar mayúsculas (igual que prettify() en app.js)
-                else:
-                    header = col_name.replace('Opinion_', '').replace('_', ' ').title()
-                # Encabezado en negrita y color primario para destacar
-                cols_header[i].markdown(f"**:blue[{header}]**")
-            
-            st.markdown("<div style='text-align: center; color: grey; font-size: 0.8em;'><i>(Desplácese verticalmente por la tabla para recorrer los comentarios)</i></div>", unsafe_allow_html=True)
-            st.divider() 
-            
-            # 2. CUERPO SCROLLABLE
-            with st.container(height=600, border=False):
-                
-                for idx, row in df_comments.iterrows():
-                    st.markdown(f"""
-                    <div style="font-size: 0.85em; color: gray; margin-bottom: 5px;">
-                        👤 <b>{row.get('Carrera', '')}</b> <span style="opacity: 0.6">| {row.get('Laboratorio', '')}</span>
-                    </div>
-                    """, unsafe_allow_html=True)
-                    
-                    # Columnas de respuestas (Alineadas con la cabecera)
-                    cols_row = st.columns(len(display_text_cols))
-                    for i, col_name in enumerate(display_text_cols):
-                        val = row.get(col_name)
-                        with cols_row[i]:
-                            if pd.notna(val) and len(str(val)) > 1:
-                                texto_limpio = html.escape(str(val).strip())
-                                st.markdown(f'<div>“{texto_limpio}”</div>', unsafe_allow_html=True)
-                            else:
-                                st.caption("[No responde.]")
+            mostrar_respuestas(
+                df_comments,
+                display_text_cols,
+                total_comentarios,
+            )
 
         else:
             st.info("No hay comentarios disponibles.")
@@ -805,6 +1003,15 @@ if df is not None:
 
     st.divider()
     
+
+    st.download_button(
+        "⬇️ Exportar CSV (filtros actuales)",
+        data=df_source.loc[df_f.index].to_csv(index=False, sep=';').encode('utf-8-sig'),
+        file_name="encuesta_laboratorio_filtrada.csv",
+        mime="text/csv",
+        key="download_filtered_csv",
+        type="secondary",
+    )
 
     with st.expander("📂 Ver Base de Datos (Filtros actuales)"):
         st.dataframe(df_f)

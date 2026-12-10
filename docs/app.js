@@ -24,6 +24,13 @@ const QUESTION_MAP = {
   "¿Qué te pareció la idea de dar una charla para el tercer TP en reemplazo del informe?": "Opinion_Charla"
 };
 
+const normalizeQuestionHeader = (value) => String(value)
+  .normalize("NFKD")
+  .replace(/[\u0300-\u036f]/g, "")
+  .toLowerCase()
+  .replace(/[^a-z0-9]+/g, " ")
+  .trim();
+const NORMALIZED_QUESTION_MAP = new Map(Object.entries(QUESTION_MAP).map(([question, column]) => [normalizeQuestionHeader(question), column]));
 const REVERSE_MAP = Object.fromEntries(Object.entries(QUESTION_MAP).map(([key, value]) => [value, key]));
 const KPI_NAMES = {
   Calif_Guias: "Claridad de las Guías",
@@ -81,6 +88,9 @@ const savePreference = (key, value) => {
   try { localStorage.setItem(key, value); }
   catch { /* El tablero sigue funcionando aunque el navegador bloquee el almacenamiento local. */ }
 };
+const isCompactSidebar = () => window.matchMedia("(max-width: 900px)").matches;
+const sidebarPreferenceKey = () => isCompactSidebar() ? "untref-sidebar-open-mobile" : "untref-sidebar-open";
+const defaultSidebarOpen = () => !isCompactSidebar();
 const WORD_CLOUD_PALETTES = {
   Pastel: ["#7c3aed", "#a21caf", "#be185d", "#c2410c", "#a16207", "#4d7c0f", "#15803d", "#0f766e", "#0369a1", "#4338ca"],
   Viridis: ["#440154", "#482878", "#3e4989", "#31688e", "#26828e", "#1f9e89", "#35b779", "#6ece58", "#b5de2b", "#d4e21a"],
@@ -90,6 +100,8 @@ const state = {
   source: "official",
   data: null,
   columns: [],
+  rawData: [],
+  rawColumns: [],
   ratingColumns: [],
   textColumns: [],
   loading: true,
@@ -98,7 +110,7 @@ const state = {
   isPercentage: true,
   commentSort: "Últimos",
   commentLimit: "Todos",
-  sidebarOpen: readPreference("untref-sidebar-open", "true") !== "false",
+  sidebarOpen: readPreference(sidebarPreferenceKey(), String(defaultSidebarOpen())) !== "false",
   themeMode: readPreference("untref-theme-mode", "system"),
   cloudPalette: readPreference("untref-cloud-palette", "Pastel")
 };
@@ -126,6 +138,7 @@ const average = (values) => {
   return valid.length ? valid.reduce((total, value) => total + value, 0) / valid.length : null;
 };
 const prettify = (column) => KPI_NAMES[column] || REVERSE_MAP[column] || column.replace("Opinion_", "").replaceAll("_", " ").replace(/\b\w/g, (letter) => letter.toUpperCase());
+const commentQuestionLabel = (column) => REVERSE_MAP[column] || (column.startsWith("Opinion_") ? column.slice("Opinion_".length).replaceAll("_", " ") : column);
 
 function googleCsvUrl(url) {
   const match = String(url).match(/docs\.google\.com\/spreadsheets\/d\/([^/]+)/);
@@ -144,6 +157,25 @@ function parseTimestamp(value) {
   return Number.isNaN(time) ? 0 : time;
 }
 
+function inferSurveyPeriod(rows) {
+  const periods = new Map();
+  rows.forEach((row) => {
+    if (isBlank(row.Timestamp)) return;
+    const timestamp = parseTimestamp(row.Timestamp);
+    if (!Number.isFinite(timestamp) || timestamp <= 0) return;
+    const date = new Date(timestamp);
+    const period = { year: date.getFullYear(), term: date.getMonth() < 6 ? 1 : 2, count: 0, latest: 0 };
+    const key = `${period.year}-${period.term}`;
+    const current = periods.get(key) || period;
+    current.count += 1;
+    current.latest = Math.max(current.latest, timestamp);
+    periods.set(key, current);
+  });
+  const selected = [...periods.values()].sort((a, b) => b.count - a.count || b.latest - a.latest)[0];
+  if (!selected) return "";
+  return `${selected.term === 1 ? "1er" : "2do"} cuatrimestre de ${selected.year}`;
+}
+
 function extractTeachers(value) {
   const cleaned = String(value ?? "").trim();
   const found = new Set();
@@ -156,11 +188,16 @@ function extractTeachers(value) {
 function normalizeDataset(rawRows) {
   if (!Array.isArray(rawRows) || !rawRows.length) throw new Error("El archivo no contiene filas de datos.");
   const metadata = new Set(["Timestamp", "Laboratorio", "Carrera", "Docentes", "Materia", "Docentes_List", "Score_Global", "Carrera (F1)", "Carrera (F2)"]);
-  const data = rawRows.map((raw) => {
+  const data = rawRows.map((raw, sourceIndex) => {
     const f1 = raw["Carrera (F1)"];
     const f2 = raw["Carrera (F2)"];
     const row = {};
-    Object.entries(raw).forEach(([key, value]) => { if (key !== "Carrera (F1)" && key !== "Carrera (F2)") row[QUESTION_MAP[key] || key] = value; });
+    Object.entries(raw).forEach(([key, value]) => {
+      if (key !== "Carrera (F1)" && key !== "Carrera (F2)") {
+        const column = QUESTION_MAP[key] || NORMALIZED_QUESTION_MAP.get(normalizeQuestionHeader(key)) || key;
+        row[column] = value;
+      }
+    });
     if (!isBlank(f1) && !isBlank(f2)) { row.Carrera = f1; row.Materia = "Física I"; }
     else if (!isBlank(f1)) { row.Carrera = f1; row.Materia = "Física I"; }
     else if (!isBlank(f2)) { row.Carrera = f2; row.Materia = "Física II"; }
@@ -171,6 +208,7 @@ function normalizeDataset(rawRows) {
     } else if (isBlank(row.Materia)) row.Materia = "Sin Especificar";
     ["Laboratorio", "Carrera", "Docentes", "Materia"].forEach((key) => { row[key] = isBlank(row[key]) ? "Sin Especificar" : asText(row[key]); });
     row.Laboratorio = row.Laboratorio.replace("Laboratorio de ", "").trim();
+    Object.defineProperty(row, "__sourceIndex", { value: sourceIndex, enumerable: false });
     return row;
   });
   const columns = [...new Set(data.flatMap((row) => Object.keys(row)))];
@@ -198,7 +236,10 @@ function normalizeDataset(rawRows) {
 }
 
 function setDataset(rawRows) {
-  const normalized = normalizeDataset(rawRows);
+  const sourceRows = rawRows.map((row) => ({ ...row }));
+  const normalized = normalizeDataset(sourceRows);
+  state.rawData = sourceRows;
+  state.rawColumns = [...new Set(sourceRows.flatMap((row) => Object.keys(row)))];
   state.data = normalized.data;
   state.columns = normalized.columns;
   state.ratingColumns = normalized.ratings;
@@ -377,37 +418,76 @@ function commentsMarkup(rows) {
   if (state.commentSort === "Últimos") eligible.sort((a, b) => parseTimestamp(b.Timestamp) - parseTimestamp(a.Timestamp));
   else eligible.sort((a, b) => displayColumns.reduce((sum, column) => sum + asText(a[column]).length, 0) - displayColumns.reduce((sum, column) => sum + asText(b[column]).length, 0)).reverse();
   const visible = state.commentLimit === "Todos" ? eligible : eligible.slice(0, Number(state.commentLimit));
-  const header = displayColumns.map((column) => `<div class="comment-question">${escapeHtml(prettify(column))}</div>`).join("");
-  const commentRows = visible.map((row) => `<article class="comment-row"><div class="comment-meta">👤 <strong>${escapeHtml(row.Carrera)}</strong> <span> | ${escapeHtml(row.Laboratorio)}</span></div><div class="comment-content" style="${columnsStyle}">${displayColumns.map((column) => !isBlank(row[column]) && asText(row[column]).trim().length > 1 ? `<div class="comment-answer" data-question="${escapeHtml(prettify(column))}">“${escapeHtml(asText(row[column]).trim())}”</div>` : `<div class="no-answer">[No responde.]</div>`).join("")}</div></article>`).join("");
+  const header = displayColumns.map((column) => `<div class="comment-question">${escapeHtml(commentQuestionLabel(column))}</div>`).join("");
+  const commentRows = visible.map((row, index) => {
+    const desktopAnswers = displayColumns.map((column) => !isBlank(row[column]) && asText(row[column]).trim().length > 1
+      ? `<div class="comment-answer">“${escapeHtml(asText(row[column]).trim())}”</div>`
+      : `<div class="no-answer">[No responde.]</div>`).join("");
+    const mobileAnswers = displayColumns.map((column) => {
+      const answered = !isBlank(row[column]) && asText(row[column]).trim().length > 1;
+      const answer = answered ? `“${escapeHtml(asText(row[column]).trim())}”` : "[No responde.]";
+      return `<div class="comment-pair"><div class="comment-question-label">${escapeHtml(commentQuestionLabel(column))}</div><div class="comment-pair-answer${answered ? "" : " no-answer"}">${answer}</div></div>`;
+    }).join("");
+    return `<article class="comment-row"><div class="comment-meta"><div class="comment-index">Respuesta ${index + 1} de ${eligible.length}</div><div>👤 <strong>${escapeHtml(row.Carrera)}</strong> <span> | ${escapeHtml(row.Laboratorio)}</span></div></div><div class="comment-content comment-content-desktop" style="${columnsStyle}">${desktopAnswers}</div><div class="comment-content-mobile">${mobileAnswers}</div></article>`;
+  }).join("");
   return `<section class="section"><div class="section-heading"><h2>☁️ Comentarios y opiniones</h2></div>${cloud}<h3 style="margin-top:20px">Opiniones</h3><div class="comments-controls"><label>Ordenar por<select id="comment-sort">${selectOptions(["Últimos", "Longitud (Texto)"], state.commentSort)}</select></label><label>Mostrar<select id="comment-limit">${selectOptions(["10", "20", "Todos"], state.commentLimit)}</select></label></div>${visible.length ? `<p class="comment-scroll-note"><em>(Desplácese verticalmente por la tabla para recorrer los comentarios)</em></p><div class="comments-card"><div class="comment-head" style="${columnsStyle}">${header}</div><div class="comment-scroll">${commentRows}</div></div>` : `<div class="message info">No hay comentarios disponibles.</div>`}</section>`;
 }
 
 function dataMarkup(rows) {
   const headers = state.columns.map((column) => `<th>${escapeHtml(prettify(column))}</th>`).join("");
   const body = rows.map((row) => `<tr>${state.columns.map((column) => `<td title="${escapeHtml(Array.isArray(row[column]) ? row[column].join(", ") : asText(row[column]))}">${escapeHtml(Array.isArray(row[column]) ? row[column].join(", ") : asText(row[column]))}</td>`).join("")}</tr>`).join("");
-  return `<section class="section"><details class="data-card"><summary>📂 Ver base de datos (filtros actuales)</summary><div class="table-scroll"><table><thead><tr>${headers}</tr></thead><tbody>${body}</tbody></table></div></details></section>`;
+  return `<section class="section"><div class="data-actions"><button id="export-csv" class="secondary" type="button">⬇️ Exportar CSV (filtros actuales)</button></div><details class="data-card"><summary>📂 Ver base de datos (filtros actuales)</summary><div class="table-scroll"><table><thead><tr>${headers}</tr></thead><tbody>${body}</tbody></table></div></details></section>`;
+}
+
+function exportFilteredCsv() {
+  const delimiter = ";";
+  const csvCell = (value) => {
+    const text = Array.isArray(value) ? value.join(", ") : asText(value);
+    return `"${text.replaceAll('"', '""')}"`;
+  };
+  const columns = state.rawColumns.length ? state.rawColumns : state.columns;
+  const rows = filteredData().map((row) => state.rawData[row.__sourceIndex] || row);
+  const csv = [columns.map(csvCell).join(delimiter), ...rows.map((row) => columns.map((column) => csvCell(row[column])).join(delimiter))].join("\r\n");
+  const blob = new Blob(["\ufeff", csv], { type: "text/csv;charset=utf-8" });
+  const url = URL.createObjectURL(blob);
+  const link = document.createElement("a");
+  link.href = url;
+  link.download = "encuesta_laboratorio_filtrada.csv";
+  document.body.appendChild(link);
+  link.click();
+  link.remove();
+  window.setTimeout(() => URL.revokeObjectURL(url), 0);
 }
 
 function footerMarkup() {
   return `<div style="margin-top: 40px; padding-top: 20px; border-top: 1px solid var(--line); text-align: center; color: var(--muted); font-size: 0.86rem;"><p>Desarrollado por: <strong>J. I. Peralta</strong> & <strong>🤖 LLMs</strong> | Última edición: 13/08/2026</p><p><a href="mailto:jperalta@untref.edu.ar" style="color: var(--muted); text-decoration: none;">📧 jperalta@untref.edu.ar</a> · <a href="https://www.linkedin.com/in/juaniperalta/" style="color: var(--muted); text-decoration: none;" target="_blank" rel="noreferrer">🔗 LinkedIn</a></p></div>`;
 }
 
+function sidebarMarkup() {
+  const sidebarLabel = state.sidebarOpen ? "Ocultar fuentes y filtros" : "Mostrar fuentes y filtros";
+  const sidebarIcon = state.sidebarOpen ? "◀" : "▶";
+  const panels = state.sidebarOpen ? `${sourceMarkup()}${state.data ? filterMarkup() : ""}` : "";
+  return `<aside class="sidebar"><button id="toggle-sidebar" class="sidebar-toggle" type="button" aria-expanded="${state.sidebarOpen}" aria-label="${sidebarLabel}" title="${sidebarLabel}"><span aria-hidden="true">${sidebarIcon}</span><span class="sidebar-toggle-label">${state.sidebarOpen ? "Fuentes y filtros" : "Abrir fuentes y filtros"}</span></button>${panels}</aside>`;
+}
+
 function dashboardMarkup() {
   const rows = filteredData();
-  const collapsed = state.sidebarOpen ? "" : " sidebar-collapsed";
-  const sidebarLabel = state.sidebarOpen ? "Ocultar filtros" : "Mostrar filtros";
-  const sidebarIcon = state.sidebarOpen ? "◀" : "▶";
-  return `<div class="dashboard-layout${collapsed}"><aside class="sidebar"><button id="toggle-sidebar" class="sidebar-toggle" type="button" aria-expanded="${state.sidebarOpen}" aria-label="${sidebarLabel}" title="${sidebarLabel}"><span aria-hidden="true">${sidebarIcon}</span><span class="sidebar-toggle-label">${state.sidebarOpen ? "Ocultar" : "Filtros"}</span></button>${state.sidebarOpen ? filterMarkup() : ""}</aside><div class="dashboard-content">${metricsMarkup(rows)}${overviewMarkup(rows)}${questionMarkup()}${commentsMarkup(rows)}${dataMarkup(rows)}${footerMarkup()}</div></div>`;
+  return `${metricsMarkup(rows)}${overviewMarkup(rows)}${questionMarkup()}${commentsMarkup(rows)}${dataMarkup(rows)}${footerMarkup()}`;
 }
 
 function render() {
   applyTheme();
-  let content = `<div class="title-row"><h1>📊 Resultados de la Encuesta del Laboratorio de Física</h1><label class="theme-control">Apariencia<select id="theme-mode" aria-label="Apariencia del tablero">${selectOptions(["system", "light", "dark"], state.themeMode).replace(">system<", ">Sistema<").replace(">light<", ">Claro<").replace(">dark<", ">Oscuro<")}</select></label></div>${sourceMarkup()}`;
-  if (state.error) content += `<div class="message error">${escapeHtml(state.error)}</div>`;
-  if (state.loading) content += `<div class="loading-card">Cargando y procesando datos…</div>`;
-  else if (state.data) content += dashboardMarkup();
-  else if (state.source === "file") content += `<div class="empty-card">Subí un archivo del formulario para comenzar.</div>`;
-  else if (state.source === "link") content += `<div class="empty-card">Pegá un enlace público arriba para comenzar.</div>`;
+  const surveyPeriod = inferSurveyPeriod(state.data || []);
+  const titleCopyClass = surveyPeriod ? "title-copy title-copy-with-period" : "title-copy";
+  let content = `<div class="title-row"><div class="${titleCopyClass}"><h1>📊 Resultados de la Encuesta del Laboratorio de Física</h1>${surveyPeriod ? `<p class="survey-period">${escapeHtml(surveyPeriod)}</p>` : ""}</div><label class="theme-control">Apariencia<select id="theme-mode" aria-label="Apariencia del tablero">${selectOptions(["system", "light", "dark"], state.themeMode).replace(">system<", ">Sistema<").replace(">light<", ">Claro<").replace(">dark<", ">Oscuro<")}</select></label></div>`;
+  let mainContent = "";
+  if (state.error) mainContent += `<div class="message error">${escapeHtml(state.error)}</div>`;
+  if (state.loading) mainContent += `<div class="loading-card">Cargando y procesando datos…</div>`;
+  else if (state.data) mainContent += dashboardMarkup();
+  else if (state.source === "file") mainContent += `<div class="empty-card">Subí un archivo del formulario para comenzar.</div>`;
+  else if (state.source === "link") mainContent += `<div class="empty-card">Pegá un enlace público en el menú lateral para comenzar.</div>`;
+  const collapsed = state.sidebarOpen ? "" : " sidebar-collapsed";
+  content += `<div class="dashboard-layout${collapsed}">${sidebarMarkup()}<div class="dashboard-content">${mainContent}</div></div>`;
   app.innerHTML = content;
   bindEvents();
   if (!state.loading && state.data) requestAnimationFrame(drawVisualizations);
@@ -424,22 +504,33 @@ function bindEvents() {
   ["materia", "laboratorio", "carrera", "docente"].forEach((filter) => document.querySelector(`#filter-${filter}`)?.addEventListener("change", (event) => { state.filters[filter] = event.target.value; render(); }));
   document.querySelectorAll('input[name="unit"]').forEach((radio) => radio.addEventListener("change", (event) => { state.isPercentage = event.target.value === "percentage"; render(); }));
   document.querySelector("#reset-filters")?.addEventListener("click", () => { state.filters = { materia: "Todas", laboratorio: "Todos", carrera: "Todas", docente: "Todos" }; render(); });
+  document.querySelector("#export-csv")?.addEventListener("click", exportFilteredCsv);
   document.querySelector("#comment-sort")?.addEventListener("change", (event) => { state.commentSort = event.target.value; render(); });
   document.querySelector("#comment-limit")?.addEventListener("change", (event) => { state.commentLimit = event.target.value; render(); });
   document.querySelector("#cloud-palette")?.addEventListener("change", (event) => { state.cloudPalette = event.target.value; savePreference("untref-cloud-palette", state.cloudPalette); drawWordCloud(filteredData()); });
   document.querySelector("#theme-mode")?.addEventListener("change", (event) => { state.themeMode = event.target.value; savePreference("untref-theme-mode", state.themeMode); render(); });
-  document.querySelector("#toggle-sidebar")?.addEventListener("click", () => { state.sidebarOpen = !state.sidebarOpen; savePreference("untref-sidebar-open", String(state.sidebarOpen)); render(); });
+  document.querySelector("#toggle-sidebar")?.addEventListener("click", () => { state.sidebarOpen = !state.sidebarOpen; savePreference(sidebarPreferenceKey(), String(state.sidebarOpen)); render(); });
 }
 
 function plotBar(id, { x, y, text, orientation = "h", title, xTitle, xRange, valueColors }) {
   const element = document.querySelector(`#${CSS.escape(id)}`);
   if (!element || !window.Plotly) return;
+  const mobileTitle = window.matchMedia("(max-width: 640px)").matches;
+  let mobileTitleElement = element.parentElement?.querySelector(".plot-mobile-title");
+  if (!mobileTitleElement && element.parentElement) {
+    mobileTitleElement = document.createElement("div");
+    mobileTitleElement.className = "plot-mobile-title";
+    mobileTitleElement.setAttribute("role", "heading");
+    mobileTitleElement.setAttribute("aria-level", "4");
+    element.parentElement.insertBefore(mobileTitleElement, element);
+  }
+  if (mobileTitleElement) mobileTitleElement.textContent = title;
   const dark = isDarkTheme();
   const background = dark ? "#17212b" : "#ffffff";
   const ink = dark ? "#e6edf3" : "#1f2933";
   const grid = dark ? "#334657" : "#e6edf2";
   Plotly.newPlot(element, [{ type: "bar", orientation, x, y, text, texttemplate: "%{text}", textposition: "outside", cliponaxis: false, marker: { color: valueColors, colorscale: [[0, "#bce8e5"], [1, "#006d77"]], showscale: false }, hovertemplate: "%{y}<br><b>%{x}</b><extra></extra>" }], {
-    title: { text: title, font: { size: 15 } }, margin: { t: 48, r: 65, b: 55, l: orientation === "h" ? 185 : 55 }, height: 350,
+    title: { text: mobileTitle ? "" : title, font: { size: 15 } }, margin: { t: 48, r: 65, b: 55, l: orientation === "h" ? 185 : 55 }, height: 350,
     paper_bgcolor: background, plot_bgcolor: background, font: { color: ink }, xaxis: { title: xTitle, range: xRange, fixedrange: false, gridcolor: grid, zerolinecolor: grid }, yaxis: { title: orientation === "v" ? xTitle : "", fixedrange: false, gridcolor: grid, zerolinecolor: grid }, showlegend: false
   }, { responsive: true, displaylogo: false });
 }
@@ -495,4 +586,20 @@ function drawWordCloud(rows) {
 render();
 loadFromUrl(OFFICIAL_SHEET_URL);
 window.matchMedia?.("(prefers-color-scheme: dark)").addEventListener("change", () => { if (state.themeMode === "system") render(); });
-window.addEventListener("resize", () => { if (state.data) drawWordCloud(filteredData()); });
+let compactChartView = window.matchMedia("(max-width: 640px)").matches;
+let compactSidebarView = isCompactSidebar();
+window.addEventListener("resize", () => {
+  const nextCompactSidebarView = isCompactSidebar();
+  const sidebarModeChanged = nextCompactSidebarView !== compactSidebarView;
+  if (sidebarModeChanged) {
+    compactSidebarView = nextCompactSidebarView;
+    state.sidebarOpen = readPreference(sidebarPreferenceKey(), String(defaultSidebarOpen())) !== "false";
+    render();
+  }
+  const nextCompactChartView = window.matchMedia("(max-width: 640px)").matches;
+  const chartModeChanged = nextCompactChartView !== compactChartView;
+  compactChartView = nextCompactChartView;
+  if (!state.data || sidebarModeChanged) return;
+  if (chartModeChanged) drawVisualizations();
+  else drawWordCloud(filteredData());
+});

@@ -8,7 +8,7 @@ La herramienta permite al equipo docente y directivo visualizar métricas clave,
 
 ## 🚀 Acceso a la Aplicación
 
-El dashboard está disponible en dos versiones equivalentes, con el mismo diseño y funcionalidades:
+El dashboard está disponible en dos versiones con funcionalidades equivalentes y una presentación adaptada al dispositivo:
 
 - **Versión web estática (HTML/JS):** 👉 **[Abrir versión web](https://snapt.io/encuestalabofisicaweb)** — corre 100% en el navegador, sin backend.
 - **App Streamlit (Python):** 👉 **[Abrir en Hugging Face Spaces](https://snapt.io/encuestaslabofisica)**
@@ -17,6 +17,8 @@ El dashboard está disponible en dos versiones equivalentes, con el mismo diseñ
 
 - **Carga de Datos:** Conexión directa con Google Sheets o carga de archivos CSV/Excel.
 - **Filtros Dinámicos:** Segmentación por Materia, Laboratorio y Carrera.
+- **Período de encuesta:** Año y cuatrimestre deducidos de las fechas de respuesta.
+- **Exportación:** Descarga de las filas originales en CSV con los filtros actuales.
 - **Indicadores (KPIs):** Promedios de satisfacción general y comparativas, en porcentaje o escala 1-5.
 - **Visualización:**
   - Distribuciones de respuestas por pregunta (Escala 1-5).
@@ -24,7 +26,7 @@ El dashboard está disponible en dos versiones equivalentes, con el mismo diseñ
 - **Análisis de Texto:**
   - Nube de palabras clave, con selector de paleta de color.
   - Clasificación automática de sentimiento (Positivo/Neutro/Negativo) a partir de las respuestas abiertas.
-  - Explorador de opiniones por pregunta, con orden y límite configurables.
+  - Explorador de opiniones por pregunta, con orden y límite configurables. En escritorio, las respuestas quedan alineadas por pregunta; en móvil, cada pregunta aparece junto a su respuesta.
 - **Modo claro / oscuro**, con soporte para seguir la preferencia del sistema operativo.
 
 ## 🛠️ Tecnologías Utilizadas
