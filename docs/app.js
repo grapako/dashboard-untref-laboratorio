@@ -460,7 +460,7 @@ function exportFilteredCsv() {
 }
 
 function footerMarkup() {
-  return `<div style="margin-top: 40px; padding-top: 20px; border-top: 1px solid var(--line); text-align: center; color: var(--muted); font-size: 0.86rem;"><p>Desarrollado por: <strong>J. I. Peralta</strong> & <strong>🤖 LLMs</strong> | Última edición: 13/08/2026</p><p><a href="mailto:jperalta@untref.edu.ar" style="color: var(--muted); text-decoration: none;">📧 jperalta@untref.edu.ar</a> · <a href="https://www.linkedin.com/in/juaniperalta/" style="color: var(--muted); text-decoration: none;" target="_blank" rel="noreferrer">🔗 LinkedIn</a></p></div>`;
+  return `<div style="margin-top: 40px; padding-top: 20px; border-top: 1px solid var(--line); text-align: center; color: var(--muted); font-size: 0.86rem;"><p>Desarrollado por: <strong>J. I. Peralta</strong> & <strong>🤖 LLMs</strong> | Última edición: 10/12/2026</p><p><a href="mailto:jperalta@untref.edu.ar" style="color: var(--muted); text-decoration: none;">📧 jperalta@untref.edu.ar</a> · <a href="https://www.linkedin.com/in/juaniperalta/" style="color: var(--muted); text-decoration: none;" target="_blank" rel="noreferrer">🔗 LinkedIn</a></p></div>`;
 }
 
 function sidebarMarkup() {

@@ -1024,7 +1024,7 @@ elif src == "🔗 Pegar Link de Google Sheet":
 st.markdown("---")
 st.markdown("""
 <div style="text-align: center; color: grey; padding-top: 20px;">
-    <p>Desarrollado por: <b>J. I. Peralta</b> & <b>🤖 LLMs</b> | Última edición: 13/08/2026</p>
+    <p>Desarrollado por: <b>J. I. Peralta</b> & <b>🤖 LLMs</b> | Última edición: 10/12/2026</p>
     <p>
         <a href="mailto:jperalta@untref.edu.ar" style="color: grey; text-decoration: none;">📧 jperalta@untref.edu.ar</a> · 
         <a href="https://www.linkedin.com/in/juaniperalta/" style="color: grey; text-decoration: none;">🔗 LinkedIn</a>
